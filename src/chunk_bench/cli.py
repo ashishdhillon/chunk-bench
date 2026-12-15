@@ -8,6 +8,7 @@ import sys
 from typing import List, Optional
 
 from .datasets import load_dataset
+from .plot import render_svg
 from .retrieval import load_embedder
 from .runner import run_benchmark
 from .strategies import available_strategies
@@ -90,6 +91,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="bootstrap over documents instead of questions (needs --bootstrap)",
     )
     run.add_argument("--format", choices=["table", "md", "json"], default="table")
+    run.add_argument(
+        "--sort-by",
+        choices=["strategy", "hit@1", "hit@3", "mrr"],
+        default="strategy",
+        help="sort rows within each budget (metrics descending, strategy alphabetical)",
+    )
+    run.add_argument("--svg-out", default=None, help="write a dependency-free SVG comparison chart to this path")
+    run.add_argument(
+        "--svg-metric",
+        choices=["hit@1", "hit@3", "mrr"],
+        default="hit@3",
+        help="metric plotted when --svg-out is set (default: hit@3)",
+    )
 
     args = parser.parse_args(argv)
 
@@ -132,6 +146,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
+    if args.sort_by != "strategy":
+        rows.sort(key=lambda r: (r["max_words"], -float(r[args.sort_by]), str(r["strategy"])))
+    if args.svg_out:
+        svg = render_svg(
+            rows,
+            metric=args.svg_metric,
+            title=f"{args.dataset} ({args.retriever}) - {args.svg_metric}",
+        )
+        with open(args.svg_out, "w", encoding="utf-8") as fh:
+            fh.write(svg)
     print(_format_rows(rows, args.format))
     return 0
 

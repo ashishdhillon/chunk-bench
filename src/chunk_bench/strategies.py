@@ -250,3 +250,44 @@ def sdca_lite(text: str, max_words: int) -> List[str]:
 
         chunks.extend(f"{prefix}: {b}" if prefix else b for b in bodies)
     return chunks
+
+
+@register_strategy("sliding_sentence")
+def sliding_sentence(text: str, max_words: int) -> List[str]:
+    """Pack whole sentences up to ``max_words`` with a 1-sentence sliding overlap.
+
+    Keeps sentence boundaries intact while carrying the final sentence of each
+    chunk into the next chunk (when it fits) to reduce cross-boundary misses.
+    """
+    sentences = _sentences(text)
+    if not sentences:
+        return []
+    chunks: List[str] = []
+    i = 0
+    while i < len(sentences):
+        unit = sentences[i]
+        n = len(unit.split())
+        if n > max_words:
+            words = unit.split()
+            for start in range(0, len(words), max_words):
+                chunks.append(" ".join(words[start : start + max_words]))
+            i += 1
+            continue
+        current: List[str] = []
+        count = 0
+        j = i
+        while j < len(sentences):
+            w = len(sentences[j].split())
+            if current and count + w > max_words:
+                break
+            if not current and w > max_words:
+                break
+            current.append(sentences[j])
+            count += w
+            j += 1
+        chunks.append(" ".join(current))
+        if j >= len(sentences):
+            break
+        # Overlap by 1 sentence when we packed at least 2 sentences
+        i = j - 1 if len(current) > 1 else j
+    return chunks
