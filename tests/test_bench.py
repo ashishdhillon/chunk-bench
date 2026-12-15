@@ -255,3 +255,63 @@ def test_cli_dense_without_extra_fails_cleanly(capsys, monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fake)
     assert main(["run", "--retriever", "dense", "--strategies", "fixed"]) == 2
     assert "chunk-bench[dense]" in capsys.readouterr().err
+
+
+def test_sliding_sentence_strategy_overlap_and_budget():
+    from chunk_bench.strategies import available_strategies, get_strategy
+
+    assert "sliding_sentence" in available_strategies()
+    fn = get_strategy("sliding_sentence")
+    text = (
+        "Alpha sentence one here. Beta sentence two here. "
+        "Gamma sentence three here. Delta sentence four here."
+    )
+    chunks = fn(text, max_words=9)
+    assert len(chunks) >= 2
+    assert all(len(c.split()) <= 9 for c in chunks)
+    # Second chunk starts with the overlapping sentence from the first chunk
+    assert "Beta sentence two here." in chunks[0]
+    assert "Beta sentence two here." in chunks[1]
+
+
+def test_render_svg_and_cli_svg_out_and_sort_by(tmp_path, capsys):
+    from chunk_bench import render_svg
+    from chunk_bench.cli import main
+
+    svg_file = tmp_path / "bench.svg"
+    rc = main(
+        [
+            "run",
+            "--dataset",
+            "sample",
+            "--strategies",
+            "fixed,sentence,sliding_sentence",
+            "--max-words",
+            "20,40",
+            "--sort-by",
+            "mrr",
+            "--svg-out",
+            str(svg_file),
+            "--svg-metric",
+            "mrr",
+            "--format",
+            "json",
+        ]
+    )
+    assert rc == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 6
+    # Verify descending MRR sort within each max_words bucket
+    for budget in (20, 40):
+        bucket = [r["mrr"] for r in rows if r["max_words"] == budget]
+        assert bucket == sorted(bucket, reverse=True)
+
+    svg = svg_file.read_text(encoding="utf-8")
+    assert svg.startswith("<svg ")
+    assert "</svg>" in svg
+    assert "sliding_sentence" in svg
+    assert "max_words=20" in svg
+    assert "max_words=40" in svg
+
+    direct_svg = render_svg(rows, metric="hit@3")
+    assert "<rect " in direct_svg

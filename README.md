@@ -10,6 +10,7 @@ Chunking decides what your retriever can ever find. `chunk-bench` measures it di
 pip install -e .
 chunk-bench list
 chunk-bench run --max-words 40 --format md
+chunk-bench run --dataset k8s-docs --max-words 40,80,160 --sort-by mrr --svg-out chart.svg --svg-metric hit@3
 ```
 
 ## Built-in strategies
@@ -18,6 +19,7 @@ chunk-bench run --max-words 40 --format md
 |---|---|
 | `fixed` | sliding word window, 20% overlap |
 | `sentence` | pack whole sentences up to the budget |
+| `sliding_sentence` | pack whole sentences up to the budget with a 1-sentence sliding overlap |
 | `recursive` | paragraph-first, then sentences, then words |
 | `structure` | heading-aware baseline: split on markdown headings, prefix chunks with the heading path |
 | `sdca_lite` | markdown re-implementation of the *ideas* behind structure-aware chunking (see below): hard section boundaries, whole paragraphs, heading breadcrumb counted in the budget, short-tail merge |
